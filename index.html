@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ระบบรายงานการไปราชการ</title>
+<link href="https://cdn.jsdelivr.net/npm/tailwindcss@3.3.2/dist/tailwind.min.css" rel="stylesheet">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#1e3a8a">
+<script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+<script src="https://cdn.datatables.net/1.13.6/js/jquery.dataTables.min.js"></script>
+<link rel="stylesheet" href="https://cdn.datatables.net/1.13.6/css/jquery.dataTables.min.css">
+<link href="https://fonts.googleapis.com/css2?family=Prompt&display=swap" rel="stylesheet">
+<style>
+body { font-family: 'Prompt', sans-serif; }
+img.preview { max-width:80px; max-height:80px; margin-right:5px; }
+</style>
+</head>
+<body class="bg-gray-100">
+
+<header class="bg-blue-800 text-white p-4 flex flex-col items-center">
+<img src="https://drive.google.com/uc?export=view&id=1oNDATen1Vk0Dd0lH2Emox-19ZqgTrd3g" class="h-16 mb-2">
+<h1 class="text-lg font-semibold">ระบบรายงานการไปราชการ โรงเรียนมัธยมวัดเขาสุกิม</h1>
+</header>
+
+<main class="p-4">
+
+<div id="loginDiv" class="max-w-md mx-auto mt-8">
+<h2 class="text-xl mb-4">Login</h2>
+<input type="text" id="email" placeholder="อีเมล" class="border p-2 w-full mb-2">
+<select id="role" class="border p-2 w-full mb-2"><option value="teacher">ครู</option><option value="director">ผู้อำนวยการ</option></select>
+<button id="loginBtn" class="bg-blue-600 text-white p-2 w-full">เข้าสู่ระบบ</button>
+</div>
+
+<div id="dashboard" class="hidden">
+<h2 class="text-2xl mb-4">Dashboard</h2>
+<div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
+<div class="bg-white p-4 rounded shadow">รายงานทั้งหมด: <span id="totalReports">0</span></div>
+<div class="bg-white p-4 rounded shadow">รอตรวจสอบ: <span id="pendingReports">0</span></div>
+<div class="bg-white p-4 rounded shadow">รับทราบแล้ว: <span id="approvedReports">0</span></div>
+</div>
+
+<!-- Report Form -->
+<div class="bg-white p-4 rounded shadow mb-4">
+<h3 class="text-lg mb-2">ส่ง/แก้ไขรายงาน</h3>
+<input type="hidden" id="editId">
+<input type="text" id="title" placeholder="หัวข้อเรื่อง" class="border p-2 w-full mb-2">
+<input type="date" id="date" class="border p-2 w-full mb-2">
+<textarea id="summary" placeholder="สรุปผลการดำเนินงาน" class="border p-2 w-full mb-2"></textarea>
+<input type="file" id="images" accept="image/*" multiple class="border p-2 w-full mb-2">
+<div id="previewImages" class="flex mb-2"></div>
+<button id="submitReport" class="bg-green-600 text-white p-2 w-full">ส่งรายงาน</button>
+</div>
+
+<table id="reportTable" class="display w-full bg-white rounded shadow mb-4">
+<thead><tr><th>หัวข้อ</th><th>ผู้ส่ง</th><th>วันที่</th><th>สถานะ</th><th>การดำเนินการ</th></tr></thead><tbody></tbody></table>
+
+<!-- Modal -->
+<div id="reportModal" class="fixed top-0 left-0 w-full h-full bg-black bg-opacity-50 hidden justify-center items-center">
+<div class="bg-white p-4 rounded shadow w-11/12 max-w-lg">
+<h3 id="modalTitle" class="text-lg font-semibold mb-2"></h3>
+<p id="modalSummary" class="mb-2"></p>
+<div id="modalImages" class="flex mb-2"></div>
+<div id="modalComments" class="border p-2 mb-2 max-h-32 overflow-y-auto"></div>
+<div id="directorControls" class="hidden">
+<label><input type="checkbox" id="acknowledge"/> รับทราบแล้ว</label>
+<textarea id="commentInput" placeholder="เพิ่มความเห็น" class="border p-2 w-full mb-2"></textarea>
+<button id="saveComment" class="bg-blue-600 text-white p-2 w-full">บันทึกความเห็น</button>
+</div>
+<button id="closeModal" class="bg-gray-500 text-white p-2 w-full mt-2">ปิด</button>
+</div>
+</div>
+
+<!-- Dashboard Charts -->
+<canvas id="pieChart" class="mb-4"></canvas>
+<canvas id="barChart" class="mb-4"></canvas>
+<div id="top5" class="mb-4 bg-white p-2 rounded shadow"></div>
+<div id="latest5" class="mb-4 bg-white p-2 rounded shadow"></div>
+
+</main>
+
+<footer class="bg-gray-200 text-gray-700 text-sm text-center p-2 mt-4">© Copy Right ครูกีรติญา ฤกษ์ศุภภิญโญ 2025</footer>
+
+<script>
+// ---------- Sample Data ----------
+function loadSampleData(){
+    if(!localStorage.getItem('reports')){
+        const sampleReports = [
+            {id:1,title:"ประชุมคณะครู",sender:"ครูสมชาย",date:"2025-11-10",status:"pending",summary:"เข้าร่วมประชุมคณะครูเพื่อวางแผนการเรียนการสอน",images:[],comments:[]},
+            {id:2,title:"อบรมภาษาอังกฤษ",sender:"ครูสมหญิง",date:"2025-11-05",status:"approved",summary:"เข้าร่วมอบรมภาษาอังกฤษกับสพฐ.",images:[],comments:[{user:"ผู้อำนวยการ",text:"รับทราบการอบรม",time:Date.now()-86400000}]},
+            {id:3,title:"ตรวจสอบสนามกีฬา",sender:"ครูธนวัฒน์",date:"2025-10-28",status:"feedback",summary:"ตรวจสอบสนามกีฬาและรายงานปัญหา",images:[],comments:[{user:"ผู้อำนวยการ",text:"กรุณาเพิ่มรายละเอียดปัญหาที่พบ",time:Date.now()-43200000}]},
+            {id:4,title:"อบรม ICT",sender:"ครูสมชาย",date:"2025-10-20",status:"approved",summary:"อบรมการใช้ ICT ในการเรียนการสอน",images:[],comments:[]},
+            {id:5,title:"ประชุมผู้ปกครอง",sender:"ครูสมหญิง",date:"2025-10-15",status:"pending",summary:"ประชุมผู้ปกครองนักเรียนเพื่อชี้แจงกฎระเบียบ",images:[],comments:[]}
+        ];
+        localStorage.setItem('reports',JSON.stringify(sampleReports));
+    }
+}
+
+let loginUser=null;
+
+// ---------- Login ----------
+$('#loginBtn').click(function(){
+    const email=$('#email').val();
+    const role=$('#role').val();
+    if(email){ loginUser={name:email,role:role};
+        localStorage.setItem('loginUser',JSON.stringify(loginUser));
+        $('#loginDiv').hide(); $('#dashboard').show();
+        loadSampleData(); loadReports(); updateDashboard();
+    }
+});
+
+// ---------- Reports ----------
+function loadReports(){
+    const reports=JSON.parse(localStorage.getItem('reports')||'[]');
+    const tbody=$('#reportTable tbody'); tbody.empty();
+    reports.forEach(r=>{
+        let statusText=r.status==='pending'?'รอตรวจสอบ':r.status==='approved'?'รับทราบแล้ว':'มีข้อเสนอแนะ';
+        let actions='';
+        if(loginUser.role==='director'||r.sender===loginUser.name){
+            actions=`<button onclick="editReport(${r.id})">แก้ไข</button> 
+                     <button onclick="deleteReport(${r.id})">ลบ</button> 
+                     <button onclick="showReportModal(${r.id})">ดูรายละเอียด</button>`;
+        } else { actions=`<button onclick="showReportModal(${r.id})">ดูรายละเอียด</button>`; }
+        tbody.append(`<tr><td>${r.title}</td><td>${r.sender}</td><td>${r.date}</td><td>${statusText}</td><td>${actions}</td></tr>`);
+    });
+}
+
+$('#submitReport').click(function(){
+    const title=$('#title').val(); if(!title){alert('กรุณากรอกหัวข้อ'); return;}
+    let reports=JSON.parse(localStorage.getItem('reports')||'[]');
+    const imgs=[]; if($('#images')[0].files){$('#images')[0].files.forEach?$('#images')[0].files.forEach(f=>imgs.push(URL.createObjectURL(f))):null;}
+    const editId=$('#editId').val();
+    if(editId){ const r=reports.find(r=>r.id==editId);
+        if(r.sender!==loginUser.name&&loginUser.role!=='director'){alert('ไม่สามารถแก้ไข'); return;}
+        Object.assign(r,{title:title,summary:$('#summary').val(),images:imgs});
+    } else { reports.push({id:Date.now(),title:title,sender:loginUser.name,date:new Date().toLocaleDateString(),status:'pending',images:imgs,comments:[]}); }
+    localStorage.setItem('reports',JSON.stringify(reports)); alert('บันทึกเรียบร้อย');
+    loadReports(); updateDashboard();
+});
+
+function editReport(id){ const reports=JSON.parse(localStorage.getItem('reports')||'[]'); const r=reports.find(r=>r.id==id);
+if(r.sender!==loginUser.name&&loginUser.role!=='director'){alert('ไม่สามารถแก้ไข');return;}
+$('#editId').val(r.id); $('#title').val(r.title); $('#summary').val(r.summary); }
+
+function deleteReport(id){ if(!confirm('ลบรายงานนี้?')) return;
+let reports=JSON.parse(localStorage.getItem('reports')||'[]'); const r=reports.find(r=>r.id==id);
+if(r.sender!==loginUser.name&&loginUser.role!=='director'){alert('ไม่สามารถลบ');return;} reports=reports.filter(r=>r.id!=id); localStorage.setItem('reports',JSON.stringify(reports)); loadReports(); updateDashboard(); }
+
+// ---------- Modal ----------
+function showReportModal(reportId){
+    const reports=JSON.parse(localStorage.getItem('reports')||'[]'); const report=reports.find(r=>r.id==reportId); if(!report) return;
+    $('#modalTitle').text(report.title); $('#modalSummary').text(report.summary);
+    $('#modalImages').empty(); report.images.forEach(img=>$('#modalImages').append(`<img src="${img}" class="preview">`));
+    $('#modalComments').empty();
+    if(report.comments.length){ report.comments.forEach(c=>{
+        const time=new Date(c.time).toLocaleString();
+        $('#modalComments').append(`<div class="border-b mb-1 p-1"><b>${c.user}</b> (${time}): ${c.text}</div>`);
+    }); } else { $('#modalComments').append('<div>ยังไม่มีความเห็น</div>'); }
+    if(loginUser.role==='director'){
+        $('#directorControls').show(); $('#acknowledge').prop('checked', report.status==='approved');
+        $('#saveComment').off('click').on('click',function(){
+            const text=$('#commentInput').val(); if(text){ report.comments.push({user:loginUser.name,text:text,time:Date.now()}); $('#commentInput').val('');
+                localStorage.setItem('reports',JSON.stringify(reports)); showReportModal(reportId); }
+            report.status=$('#acknowledge').is(':checked')?'approved':report.status;
+            localStorage.setItem('reports',JSON.stringify(reports)); loadReports(); updateDashboard();
+        });
+    } else { $('#directorControls').hide(); }
+    $('#reportModal').fadeIn();
+}
+$('#closeModal').click(function(){ $('#reportModal').fadeOut(); });
+
+// ---------- Dashboard Charts ----------
+function updateDashboard(){
+    const reports = JSON.parse(localStorage.getItem('reports')||'[]');
+    $('#totalReports').text(reports.length);
+    $('#pendingReports').text(reports.filter(r=>r.status==='pending').length);
+    $('#approvedReports').text(reports.filter(r=>r.status==='approved').length);
+
+    const statusCounts = {pending:0, approved:0, feedback:0};
+    reports.forEach(r=>{ statusCounts[r.status]++; });
+
+    const pieChartCtx = document.getElementById('pieChart').getContext('2d');
+    new Chart(pieChartCtx,{type:'pie',data:{labels:['รอตรวจสอบ','รับทราบแล้ว','มีข้อเสนอแนะ'],
+        datasets:[{data:[statusCounts.pending,statusCounts.approved,statusCounts.feedback],backgroundColor:['#facc15','#22c55e','#f87171']}]}});
+
+    const monthCounts = {};
+    reports.forEach(r=>{ const m=new Date(r.date).getMonth()+1; monthCounts[m]=monthCounts[m]?monthCounts[m]+1:1; });
+    const barChartCtx = document.getElementById('barChart').getContext('2d');
+    new Chart(barChartCtx,{type:'bar',data:{labels:Array.from({length:12},(_,i)=>i+1),datasets:[{label:'จำนวนรายงาน',data:Array.from({length:12},(_,i)=>monthCounts[i+1]||0),backgroundColor:'#3b82f6'}]}});
+
+    const topTeachers={}; reports.forEach(r=>{topTeachers[r.sender]=(topTeachers[r.sender]||0)+1;});
+    const top5=Object.entries(topTeachers).sort((a,b)=>b[1]-a[1]).slice(0,5);
+    $('#top5').html('<h3 class="font-semibold mb-1">Top 5 ครูส่งรายงานมากที่สุด</h3>'+top5.map(t=>`<div>${t[0]}: ${t[1]} รายงาน</div>`).join(''));
+
+    const latest5=reports.sort((a,b)=>b.id-a.id).slice(0,5);
+    $('#latest5').html('<h3 class="font-semibold mb-1">รายงาน 5 รายการล่าสุด</h3>'+latest5.map(r=>`<div>${r.title} (${r.sender})</div>`).join(''));
+}
+</script>
+</body>
+</html>
